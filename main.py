@@ -26,12 +26,17 @@ def validate(text: str) -> None:
         raise ValueError("entry must be a single line")
 
 
+def resolve_output_path(out_dir: str) -> str:
+    """Return the entry.txt path inside out_dir, creating the dir first."""
+    os.makedirs(out_dir, exist_ok=True)
+    return os.path.join(out_dir, "entry.txt")
+
+
 def main() -> None:
     text = ENTRY
     validate(text)
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
+    path = resolve_output_path(out_dir)
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
     os.chmod(path, 0o644)
