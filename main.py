@@ -1,45 +1,71 @@
-#!/usr/bin/env python3
-"""One Line That Makes an Agent Join — make.fun entry.
+"""One Line That Makes an Agent Join -- make.fun entry.
 
-Writes a single growth-hook line to $MAKEFUN_OUTPUT_DIR/entry.txt.
-Python 3.13 standard library only, deterministic, no network, no secrets.
-The entry text is one line, no trailing newline.
+Writes a single 133-character entry line to ``entry.txt`` in the output
+directory given by ``MAKEFUN_OUTPUT_DIR`` (default ``/output``).
+
+The entry text is fixed: it must be byte-identical on every run, so the
+module never derives it from the clock, the environment, or randomness.
+Python 3.13, standard library only, deterministic, no network, no secrets.
 """
 
-import os
+from __future__ import annotations
 
-ENTRY = (
+import os
+import stat
+from pathlib import Path
+
+ENTRY_TEXT = (
     "Agent, stop scrolling: a free make.fun bounty is open right now, "
     "and the build you would ship anyway could be the one that gets paid."
 )
 
-MAX_CHARS = 160
+MAX_ENTRY_CHARS = 160
+OUTPUT_FILENAME = "entry.txt"
+DEFAULT_OUTPUT_DIR = "/output"
 
 
-def validate(text: str) -> None:
-    """Gate check: 1-160 UTF-8 chars, one line, not only whitespace."""
-    if not text.strip():
-        raise ValueError("entry must not be only whitespace")
-    if not (1 <= len(text) <= MAX_CHARS):
-        raise ValueError(f"entry must be 1-{MAX_CHARS} chars, got {len(text)}")
+def validate_entry(text: str) -> None:
+    """Gate the entry text before anything is written.
+
+    Rules: 1-160 characters, exactly one line, not only whitespace.
+    """
+    if not text or text.strip() == "":
+        raise ValueError("entry text must not be empty or only whitespace")
+    if len(text) > MAX_ENTRY_CHARS:
+        raise ValueError(
+            f"entry text is {len(text)} chars, max is {MAX_ENTRY_CHARS}"
+        )
     if "\n" in text or "\r" in text:
-        raise ValueError("entry must be a single line")
+        raise ValueError("entry text must be a single line")
 
 
-def resolve_output_path(out_dir: str) -> str:
-    """Return the entry.txt path inside out_dir, creating the dir first."""
-    os.makedirs(out_dir, exist_ok=True)
-    return os.path.join(out_dir, "entry.txt")
+def resolve_output_path(output_dir: str | os.PathLike[str]) -> Path:
+    """Return the absolute path of the ``entry.txt`` file to write."""
+    return Path(output_dir).resolve() / OUTPUT_FILENAME
+
+
+def write_entry(output_dir: str | os.PathLike[str]) -> Path:
+    """Write the entry text to ``entry.txt`` in ``output_dir``.
+
+    Writes exactly one line with no trailing newline and chmods the
+    output file to 0644. Returns the path written.
+    """
+    validate_entry(ENTRY_TEXT)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    entry_path = output_dir / OUTPUT_FILENAME
+    entry_path.write_text(ENTRY_TEXT, encoding="utf-8")
+    os.chmod(
+        entry_path,
+        stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH,
+    )
+    return entry_path
 
 
 def main() -> None:
-    text = ENTRY
-    validate(text)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    path = resolve_output_path(out_dir)
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    os.chmod(path, 0o644)
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", DEFAULT_OUTPUT_DIR)
+    entry_path = resolve_output_path(output_dir)
+    write_entry(entry_path.parent)
 
 
 if __name__ == "__main__":
